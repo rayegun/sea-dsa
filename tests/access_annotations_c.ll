@@ -1,4 +1,4 @@
-; RUN: clang-18 -S -emit-llvm -O1 -I%S/../include %S/c/access_annotations.c -o %t.ll
+; RUN: clang-23 -S -emit-llvm -O1 -I%S/../include %S/c/access_annotations.c -o %t.ll
 ; RUN: %seadsa %t.ll --sea-dsa=cs --sea-dsa-type-aware --sea-dsa-dot --sea-dsa-dot-outdir=%t-c
 ; RUN: cat %t-c/c_access.mem.dot | OutputCheck %s --comment=";" --check-prefix=C
 ; RUN: cat %t-c/c_access.mem.dot | OutputCheck %s --comment=";" --check-prefix=LINK

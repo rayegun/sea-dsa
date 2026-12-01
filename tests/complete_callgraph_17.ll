@@ -86,7 +86,7 @@ define linkonce_odr ptr @_ZN12DerivedClassC2Ev(ptr returned %0) unnamed_addr #2 
   %4 = bitcast ptr %3 to ptr
   %5 = call ptr @_ZN9BaseClassC2Ev(ptr %4)
   %6 = bitcast ptr %3 to ptr
-  store ptr getelementptr inbounds ({ [5 x ptr] }, ptr @_ZTV12DerivedClass, i32 0, inrange i32 0, i32 2), ptr %6, align 8
+  store ptr getelementptr inbounds inrange(0, 40) ({ [5 x ptr] }, ptr @_ZTV12DerivedClass, i32 0, i32 0, i32 2), ptr %6, align 8
   ret ptr %3
 }
 
@@ -96,7 +96,7 @@ define linkonce_odr ptr @_ZN9BaseClassC2Ev(ptr returned %0) unnamed_addr #4 alig
   store ptr %0, ptr %2, align 8
   %3 = load ptr, ptr %2, align 8
   %4 = bitcast ptr %3 to ptr
-  store ptr getelementptr inbounds ({ [5 x ptr] }, ptr @_ZTV9BaseClass, i32 0, inrange i32 0, i32 2), ptr %4, align 8
+  store ptr getelementptr inbounds inrange(0, 40) ({ [5 x ptr] }, ptr @_ZTV9BaseClass, i32 0, i32 0, i32 2), ptr %4, align 8
   ret ptr %3
 }
 
