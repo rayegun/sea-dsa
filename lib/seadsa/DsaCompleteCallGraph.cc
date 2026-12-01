@@ -103,8 +103,7 @@ static void resolveDirectCallsMissedByCallGraph(Function &F, CallGraph &seaCg) {
 
     CallGraphNode *callerCGN = seaCg[&F];
     CallGraphNode *calleeCGN = seaCg[calleeF];
-    callerCGN->removeCallEdgeFor(CB);
-    callerCGN->addCalledFunction(&CB, calleeCGN);
+    callerCGN->replaceCallEdge(CB, CB, calleeCGN);
     LOG("dsa-callgraph", llvm::errs()
 	<< "Added edge from " << F.getName()
 	<< " to " << calleeF->getName()
@@ -515,7 +514,7 @@ bool CompleteCallGraphAnalysis::runOnModule(Module &M) {
     change = false;
     for (auto &kv : graphs) {
       for (DsaCallSite &cs : kv.second->callsites()) {
-        if (kv.first->getName().equals("main") ||
+        if (kv.first->getName() == "main" ||
             // XXX: a callsite might not be cloned if the function has
             // not been inlined yet but in that case its allocation
             // sites should be empty and we skip the callsite.

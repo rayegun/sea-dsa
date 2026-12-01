@@ -21,6 +21,7 @@
 #include "seadsa/support/Debug.h"
 #include <fstream>
 #include <iostream>
+#include <stack>
 #include <unordered_set>
 
 static llvm::cl::list<std::string>
@@ -109,8 +110,8 @@ void DsaLibFuncInfo::initialize(const llvm::Module &M) const {
   StringRef exeDir = llvm::sys::path::parent_path(exePath);
 
   const StringRef specLangRel = "../lib/sea_dsa.ll";
-  llvm::SmallString<256> specLangAbs = specLangRel;
-  make_absolute(exeDir, specLangAbs);
+  llvm::SmallString<256> specLangAbs(exeDir);
+  llvm::sys::path::append(specLangAbs, specLangRel);
   m_specLang = parseIRFile(specLangAbs.str(), err, ctx);
 
   if (m_specLang.get() == 0)
@@ -120,8 +121,8 @@ void DsaLibFuncInfo::initialize(const llvm::Module &M) const {
   if (XUseClibSpec) {
     if (dl.getPointerSizeInBits() == 32) {
       const StringRef libcSpecRel = "../lib/libc-32.spec.bc";
-      llvm::SmallString<256> libcSpecAbs = libcSpecRel;
-      make_absolute(exeDir, libcSpecAbs);
+      llvm::SmallString<256> libcSpecAbs(exeDir);
+      llvm::sys::path::append(libcSpecAbs, libcSpecRel);
 
       ModuleRef specM = parseIRFile(libcSpecAbs.str(), err, M.getContext());
       if (specM.get() == 0)
@@ -131,8 +132,8 @@ void DsaLibFuncInfo::initialize(const llvm::Module &M) const {
         m_modules.push_back(std::move(specM));
     } else {
       const StringRef libcSpecRel = "../lib/libc-64.spec.bc";
-      llvm::SmallString<256> libcSpecAbs = libcSpecRel;
-      make_absolute(exeDir, libcSpecAbs);
+      llvm::SmallString<256> libcSpecAbs(exeDir);
+      llvm::sys::path::append(libcSpecAbs, libcSpecRel);
 
       ModuleRef specM = parseIRFile(libcSpecAbs.str(), err, M.getContext());
       if (specM.get() == 0)
@@ -290,7 +291,7 @@ void DsaLibFuncInfo::generateSpec(const llvm::Function &F,
 
   Value *retVal = nullptr;
   if (F.getReturnType()->isPointerTy() && G->hasRetCell(F)) {
-    retVal = builder.CreateCall(specFnMk, std::nullopt, "ret");
+    retVal = builder.CreateCall(specFnMk, {}, "ret");
     visitStack.push({G->getRetCell(F).getNode(), retVal});
   }
 

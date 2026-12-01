@@ -512,7 +512,7 @@ class ShadowMemImpl : public InstVisitor<ShadowMemImpl> {
                          ConstantAsMetadata::get(ConstantInt::get(
                              *m_llvmCtx, llvm::APInt(64u, size_t(*val)))));
 
-    return MDNode::get(*m_llvmCtx, std::nullopt);
+    return MDNode::get(*m_llvmCtx, {});
   }
 
   std::optional<unsigned> maybeGetMetaConstant(CallInst &memOp, StringRef metaName) {
@@ -527,14 +527,14 @@ class ShadowMemImpl : public InstVisitor<ShadowMemImpl> {
 
   void markDefCall(CallInst *ci, std::optional<unsigned> accessedBytes) {
     assert(m_llvmCtx);
-    MDNode *meta = MDNode::get(*m_llvmCtx, std::nullopt);
+    MDNode *meta = MDNode::get(*m_llvmCtx, {});
     ci->setMetadata(m_metadataTag, meta);
     ci->setMetadata(m_memDefTag, mkMetaConstant(accessedBytes));
   }
 
   void markUseCall(CallInst *ci, std::optional<unsigned> accessedBytes) {
     assert(m_llvmCtx);
-    MDNode *meta = MDNode::get(*m_llvmCtx, std::nullopt);
+    MDNode *meta = MDNode::get(*m_llvmCtx, {});
     ci->setMetadata(m_metadataTag, meta);
     ci->setMetadata(m_memUseTag, mkMetaConstant(accessedBytes));
   }
@@ -829,27 +829,27 @@ public:
     const Function *callee = ci.getCalledFunction();
     if (!callee) return ShadowMemInstOp::UNKNOWN;
 
-    if (callee->getName().equals(m_memLoadTag)) {
+    if (callee->getName() == m_memLoadTag) {
       return ShadowMemInstOp::LOAD;
-    } else if (callee->getName().equals(m_memTrsfrLoadTag)) {
+    } else if (callee->getName() == m_memTrsfrLoadTag) {
       return ShadowMemInstOp::TRSFR_LOAD;
-    } else if (callee->getName().equals(m_memStoreTag)) {
+    } else if (callee->getName() == m_memStoreTag) {
       return ShadowMemInstOp::STORE;
-    } else if (callee->getName().equals(m_memGlobalVarInitTag)) {
+    } else if (callee->getName() == m_memGlobalVarInitTag) {
       return ShadowMemInstOp::GLOBAL_INIT;
-    } else if (callee->getName().equals(m_memInitTag)) {
+    } else if (callee->getName() == m_memInitTag) {
       return ShadowMemInstOp::INIT;
-    } else if (callee->getName().equals(m_memArgInitTag)) {
+    } else if (callee->getName() == m_memArgInitTag) {
       return ShadowMemInstOp::ARG_INIT;
-    } else if (callee->getName().equals(m_memArgRefTag)) {
+    } else if (callee->getName() == m_memArgRefTag) {
       return ShadowMemInstOp::ARG_REF;
-    } else if (callee->getName().equals(m_memArgModTag)) {
+    } else if (callee->getName() == m_memArgModTag) {
       return ShadowMemInstOp::ARG_MOD;
-    } else if (callee->getName().equals(m_memArgNewTag)) {
+    } else if (callee->getName() == m_memArgNewTag) {
       return ShadowMemInstOp::ARG_NEW;
-    } else if (callee->getName().equals(m_memFnInTag)) {
+    } else if (callee->getName() == m_memFnInTag) {
       return ShadowMemInstOp::FUN_IN;
-    } else if (callee->getName().equals(m_memFnOutTag)) {
+    } else if (callee->getName() == m_memFnOutTag) {
       return ShadowMemInstOp::FUN_OUT;
     } else {
       return ShadowMemInstOp::UNKNOWN;
@@ -933,7 +933,7 @@ bool ShadowMemImpl::runOnFunction(Function &F) {
 
   std::unique_ptr<TypeBasedAAResult> tbaa = nullptr;
   if (m_useTBAA) {
-    tbaa = std::make_unique<TypeBasedAAResult>();
+    tbaa = std::make_unique<TypeBasedAAResult>(/*UsingTypeSanitizer=*/false);
     results.addAAResult(*tbaa);
   }
 
@@ -1079,7 +1079,7 @@ bool ShadowMemImpl::runOnFunction(Function &F) {
 }
 
 void ShadowMemImpl::visitFunction(Function &fn) {
-  if (fn.getName().equals("main")) { visitMainFunction(fn); }
+  if (fn.getName() == "main") { visitMainFunction(fn); }
 }
 
 void ShadowMemImpl::visitMainFunction(Function &fn) {
@@ -1095,9 +1095,9 @@ void ShadowMemImpl::visitMainFunction(Function &fn) {
   // iterate over all globals
   for (auto gv : globals) {
     // skip globals that are used internally by llvm
-    if (gv->getSection().equals("llvm.metadata")) continue;
-    if (gv->getName().equals("llvm.global_ctors") ||
-        gv->getName().equals("llvm.global_dtors"))
+    if (gv->getSection() == "llvm.metadata") continue;
+    if (gv->getName() == "llvm.global_ctors" ||
+        gv->getName() == "llvm.global_dtors")
       continue;
     // skip globals that do not appear in alias analysis
     if (!m_graph->hasCell(*gv)) continue;
@@ -1184,52 +1184,52 @@ void ShadowMemImpl::visitCallBase(CallBase &I) {
 
   LOG("shadow_cs", errs() << "Call: " << I << "\n";);
 
-  if (callee->getName().equals("calloc")) {
+  if (callee->getName() == "calloc") {
     visitCalloc(I);
     return;
   }
 
-  if (callee->getName().equals("memhavoc")) {
+  if (callee->getName() == "memhavoc") {
     visitMemhavoc(I);
     return;
   }
 
-  if (callee->getName().equals("sea.is_modified")) {
+  if (callee->getName() == "sea.is_modified") {
     visitIsModified(I);
     return;
   }
 
-  if (callee->getName().equals("sea.reset_modified")) {
+  if (callee->getName() == "sea.reset_modified") {
     visitResetModified(I);
     return;
   }
 
-  if (callee->getName().equals("sea.set_shadowmem")) {
+  if (callee->getName() == "sea.set_shadowmem") {
     visitSetShadowMem(I); 
     return;
   }
 
-  if (callee->getName().equals("sea.get_shadowmem")) {
+  if (callee->getName() == "sea.get_shadowmem") {
     visitGetShadowMem(I); 
     return;
   }
 
-  if (callee->getName().equals("sea.is_read")) {
+  if (callee->getName() == "sea.is_read") {
     visitIsRead(I);
     return;
   }
 
-  if (callee->getName().equals("sea.reset_read")) {
+  if (callee->getName() == "sea.reset_read") {
     visitResetRead(I);
     return;
   }
 
-  if (callee->getName().equals("sea.is_alloc")) {
+  if (callee->getName() == "sea.is_alloc") {
     visitIsAlloc(I);
     return;
   }
 
-  if (callee->getName().equals("sea.free")) {
+  if (callee->getName() == "sea.free") {
     visitFree(I);
     return;
   }
@@ -1713,7 +1713,7 @@ void ShadowMemImpl::computeReadTracked(Module &M) {
       Function *cf = ci->getCalledFunction();
       if (!cf) continue;
       StringRef name = cf->getName();
-      if (!(name.equals("sea.is_read") || name.equals("sea.reset_read")))
+      if (!(name == "sea.is_read" || name == "sea.reset_read"))
         continue;
       if (ci->arg_size() < 1) continue;
 
@@ -1754,7 +1754,7 @@ void ShadowMemImpl::updateReadMod(Function &F, NodeSet &readSet,
       Function *cf = ci->getCalledFunction();
 
       if (!cf) continue;
-      if (cf->getName().equals("calloc")) {
+      if (cf->getName() == "calloc") {
         const dsa::Cell &c = G.getCell(inst);
         if (!c.isNull()) modSet.insert(c.getNode());
       } else if (m_dsa.hasGraph(*cf)) {

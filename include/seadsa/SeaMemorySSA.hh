@@ -86,8 +86,8 @@ protected:
   void setBlock(BasicBlock *BB) { Block = BB; }
 
   SeaMemoryAccess(LLVMContext &C, unsigned Vty, DeleteValueTy DeleteValue,
-                  BasicBlock *BB, unsigned NumOperands)
-      : DerivedUser(Type::getVoidTy(C), Vty, nullptr, NumOperands, DeleteValue),
+                  BasicBlock *BB, AllocInfo AllocInfo)
+      : DerivedUser(Type::getVoidTy(C), Vty, AllocInfo, DeleteValue),
         Block(BB) {}
 
   // Use deleteValue() to delete a generic MemoryAccess.
@@ -154,8 +154,8 @@ protected:
 
   SeaMemoryUseOrDef(LLVMContext &C, SeaMemoryAccess *DMA, unsigned Vty,
                     DeleteValueTy DeleteValue, Instruction *MI, BasicBlock *BB,
-                    unsigned NumOperands)
-      : SeaMemoryAccess(C, Vty, DeleteValue, BB, NumOperands),
+                    AllocInfo AllocInfo)
+      : SeaMemoryAccess(C, Vty, DeleteValue, BB, AllocInfo),
         MemoryInstruction(MI), OptimizedAccessAlias(AliasResult(AliasResult::MayAlias)) {
     setDefiningAccess(DMA);
   }
@@ -183,16 +183,19 @@ private:
 };
 
 class SeaMemoryUse final : public SeaMemoryUseOrDef {
+  constexpr static IntrusiveOperandsAllocMarker AllocMarker{1};
+
 public:
   DECLARE_TRANSPARENT_OPERAND_ACCESSORS(SeaMemoryAccess);
 
   SeaMemoryUse(LLVMContext &C, SeaMemoryAccess *DMA, Instruction *MI,
                BasicBlock *BB)
       : SeaMemoryUseOrDef(C, DMA, MemoryUseVal, deleteMe, MI, BB,
-                          /*NumOperands=*/1) {}
+                          AllocMarker) {}
 
   // allocate space for exactly one operand
-  void *operator new(size_t s) { return User::operator new(s, 1); }
+  void *operator new(size_t s) { return User::operator new(s, AllocMarker); }
+  void operator delete(void *Ptr) { User::operator delete(Ptr, AllocMarker); }
 
   static bool classof(const Value *MA) {
     return MA->getValueID() == MemoryUseVal;
@@ -235,6 +238,8 @@ namespace seadsa {
 DEFINE_TRANSPARENT_OPERAND_ACCESSORS(SeaMemoryUse, SeaMemoryAccess)
 
 class SeaMemoryDef final : public SeaMemoryUseOrDef {
+  constexpr static IntrusiveOperandsAllocMarker AllocMarker{2};
+
 public:
   friend class SeaMemorySSA;
 
@@ -242,12 +247,12 @@ public:
 
   SeaMemoryDef(LLVMContext &C, SeaMemoryAccess *DMA, Instruction *MI,
                BasicBlock *BB, unsigned Ver)
-      : SeaMemoryUseOrDef(C, DMA, MemoryDefVal, deleteMe, MI, BB,
-                          /*NumOperands=*/2),
+      : SeaMemoryUseOrDef(C, DMA, MemoryDefVal, deleteMe, MI, BB, AllocMarker),
         ID(Ver) {}
 
   // allocate space for exactly two operands
-  void *operator new(size_t s) { return User::operator new(s, 2); }
+  void *operator new(size_t s) { return User::operator new(s, AllocMarker); }
+  void operator delete(void *Ptr) { User::operator delete(Ptr, AllocMarker); }
 
   static bool classof(const Value *MA) {
     return MA->getValueID() == MemoryDefVal;
@@ -317,16 +322,20 @@ DEFINE_TRANSPARENT_OPERAND_ACCESSORS(SeaMemoryDef, SeaMemoryAccess)
 DEFINE_TRANSPARENT_OPERAND_ACCESSORS(SeaMemoryUseOrDef, SeaMemoryAccess)
 
 class SeaMemoryPhi final : public SeaMemoryAccess {
+  constexpr static HungOffOperandsAllocMarker AllocMarker{};
+
   // allocate space for exactly zero operands
-  void *operator new(size_t s) { return User::operator new(s); }
+  void *operator new(size_t s) { return User::operator new(s, AllocMarker); }
 
 public:
+  void operator delete(void *Ptr) { User::operator delete(Ptr, AllocMarker); }
+
   /// Provide fast operand accessors
   DECLARE_TRANSPARENT_OPERAND_ACCESSORS(SeaMemoryAccess);
 
   SeaMemoryPhi(LLVMContext &C, BasicBlock *BB, unsigned Ver,
                unsigned NumPreds = 0)
-      : SeaMemoryAccess(C, MemoryPhiVal, deleteMe, BB, 0), ID(Ver),
+      : SeaMemoryAccess(C, MemoryPhiVal, deleteMe, BB, AllocMarker), ID(Ver),
         ReservedSpace(NumPreds) {
     allocHungoffUses(ReservedSpace);
   }
@@ -527,7 +536,7 @@ inline void SeaMemoryUseOrDef::resetOptimized() {
 
 namespace llvm {
 template <>
-struct OperandTraits<seadsa::SeaMemoryPhi> : public HungoffOperandTraits<2> {};
+struct OperandTraits<seadsa::SeaMemoryPhi> : public HungoffOperandTraits {};
 } // namespace llvm
 
 namespace seadsa {

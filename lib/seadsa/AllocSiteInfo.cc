@@ -30,7 +30,7 @@ using namespace llvm;
 char AllocSiteInfo::ID = 0;
 
 static MDNode *mkMetaConstant(std::optional<unsigned> val, LLVMContext &ctx) {
-  MDNode *meta = MDNode::get(ctx, std::nullopt);
+  MDNode *meta = MDNode::get(ctx, {});
   if (val.has_value())
     meta = MDNode::get(ctx, ConstantAsMetadata::get(ConstantInt::get(
                                 ctx, llvm::APInt(64u, size_t(*val)))));

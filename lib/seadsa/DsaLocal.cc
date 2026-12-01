@@ -101,24 +101,22 @@ public:
                               std::make_pair(src, dst));
   }
 };
-} // namespace
-
-namespace llvm {
-template <> class po_iterator_storage<BlockedEdges, true> {
+struct BlockedPostOrderTraversal
+    : public llvm::PostOrderTraversalBase<
+          BlockedPostOrderTraversal, llvm::GraphTraits<const llvm::Function *>> {
   BlockedEdges &Visited;
 
-public:
-  po_iterator_storage(BlockedEdges &VSet) : Visited(VSet) {}
-  po_iterator_storage(const po_iterator_storage &S) : Visited(S.Visited) {}
+  BlockedPostOrderTraversal(const llvm::Function *F, BlockedEdges &VSet)
+      : Visited(VSet) {
+    this->init(llvm::GraphTraits<const llvm::Function *>::getEntryNode(F));
+  }
 
-  bool insertEdge(std::optional<const BasicBlock *> src, const BasicBlock *dst) {
+  bool insertEdge(std::optional<const BasicBlock *> src,
+                  const BasicBlock *dst) {
     return Visited.insert(dst);
   }
-  void finishPostorder(const BasicBlock *bb) {}
 };
-} // namespace llvm
 
-namespace {
 /* borrowed from seahorn
    Reverse topological sort of (possibly cyclic) CFG
  */
@@ -131,7 +129,8 @@ void revTopoSort(const llvm::Function &F, Container &out) {
 
   auto *f = &F;
   BlockedEdges ble(backEdges);
-  std::copy(po_ext_begin(f, ble), po_ext_end(f, ble), std::back_inserter(out));
+  BlockedPostOrderTraversal pot(f, ble);
+  std::copy(pot.begin(), pot.end(), std::back_inserter(out));
 }
 
 /// Work-arround for a bug in llvm::CallBase::getCalledFunction
@@ -380,11 +379,11 @@ public:
       : BlockBuilderBase(func, graph, dl, tli, allocInfo) {}
 
   void initGlobalVariables() {
-    if (!m_func.getName().equals("main")) return;
+    if (m_func.getName() != "main") return;
 
     Module &M = *(m_func.getParent());
     for (auto &gv : M.globals()) {
-      if (gv.getName().equals("llvm.used")) continue;
+      if (gv.getName() == "llvm.used") continue;
 
       if (gv.hasInitializer()) {
         seadsa::Cell c = valueCell(gv);
@@ -519,11 +518,11 @@ class IntraBlockBuilder : public InstVisitor<IntraBlockBuilder>,
             .Case("sea_dsa_collapse", SeadsaFn::COLLAPSE)
             .Case("sea_dsa_mk_seq", SeadsaFn::MAKE_SEQ)
             .Case("sea_dsa_mk", SeadsaFn::MAKE)
-            .Cases("sea.mkown", "sea.mkshr", "sea.bor_mkbor", "sea.bor_ptr",
-                   "sea.bor_mksuc", "sea.begin_unique", "sea.end_unique",
-                   "sea.mov", "sea.set_fatptr_slot", "sea.get_fatptr_slot",
+            .Cases({"sea.mkown", "sea.mkshr", "sea.bor_mkbor", "sea.bor_ptr",
+                    "sea.bor_mksuc", "sea.begin_unique", "sea.end_unique",
+                    "sea.mov", "sea.set_fatptr_slot", "sea.get_fatptr_slot"},
                    SeadsaFn::RET_ALIAS_ARG)
-            .Cases("sea.bor_mem2reg", "sea.mov_mem2reg", "sea.bor_mkbor_part",
+            .Cases({"sea.bor_mem2reg", "sea.mov_mem2reg", "sea.bor_mkbor_part"},
                    SeadsaFn::RET_ALIAS_ARG)
             .Default(SeadsaFn::UNKNOWN);
 
@@ -1910,7 +1909,7 @@ bool isEscapingPtrToInt(const PtrToIntInst &def) {
           //   continue;
           auto n = callee->getName();
           if (n.starts_with("__sea_set_extptr_slot") ||
-              n.equals("verifier.assume") || n.equals("llvm.assume"))
+              n == "verifier.assume" || n == "llvm.assume")
             continue;
         }
       }
@@ -1995,7 +1994,7 @@ void LocalAnalysis::runOnFunction(Function &F, Graph &g) {
   revTopoSort(F, bbs);
   boost::reverse(bbs);
 
-  if (F.getName().equals("main")) {
+  if (F.getName() == "main") {
     GlobalBuilder globalBuilder(F, g, m_dl, tli, m_allocInfo);
     globalBuilder.initGlobalVariables();
   }
