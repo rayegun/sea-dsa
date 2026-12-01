@@ -43,6 +43,7 @@
 #include "seadsa/support/Debug.h"
 
 #include "boost/range/algorithm/reverse.hpp"
+#include <limits>
 
 using namespace llvm;
 
@@ -1043,10 +1044,45 @@ void BlockBuilderBase::visitGep(const Value &gep, const Value &ptr,
   }
 
   auto off = computeGepOffset(srcElementType, indicies, m_dl);
+  auto wrapArrayOffset = [](unsigned baseOff, int64_t delta, unsigned stride) {
+    assert(stride > 0);
+    int64_t sz = static_cast<int64_t>(stride);
+    int64_t rem = delta % sz;
+    uint64_t norm = static_cast<uint64_t>(rem < 0 ? rem + sz : rem);
+    return static_cast<unsigned>((static_cast<uint64_t>(baseOff) + norm) %
+                                 static_cast<uint64_t>(sz));
+  };
+  if (off.second) {
+    // create a node representing the array
+    seadsa::Node &n = m_graph.mkNode();
+    if (off.second > std::numeric_limits<unsigned>::max()) {
+      n.collapseOffsets(__LINE__);
+      m_graph.mkCell(gep, seadsa::Cell(n, 0));
+      n.unify(*baseNode);
+      return;
+    }
+    n.setArraySize(static_cast<unsigned>(off.second));
+    // result of the gep points into that array at the gep offset
+    // plus the offset of the base
+    unsigned wrapped = wrapArrayOffset(base.getRawOffset(), off.first, n.size());
+    m_graph.mkCell(gep, seadsa::Cell(n, wrapped));
+    // finally, unify array with the node of the base
+    n.unify(*baseNode);
+    return;
+  }
   if (off.first < 0) {
-    if (base.getOffset() + off.first >= 0) {
+    if (static_cast<int64_t>(base.getOffset()) + off.first >= 0) {
       m_graph.mkCell(gep,
                      seadsa::Cell(*baseNode, base.getOffset() + off.first));
+      return;
+    } else if (baseNode->isArray()) {
+      // LLVM 20+ canonicalizes e.g. a[i - 1] into a variable-index GEP
+      // followed by a negative byte-offset GEP. Because an array node models
+      // offsets modulo its stride, wrap the negative offset within baseNode
+      // rather than creating a non-array wrapper node that would collapse it.
+      unsigned wrapped =
+          wrapArrayOffset(base.getOffset(), off.first, baseNode->size());
+      m_graph.mkCell(gep, seadsa::Cell(*baseNode, wrapped));
       return;
     } else {
       // create a new node for gep
@@ -1058,30 +1094,8 @@ void BlockBuilderBase::visitGep(const Value &gep, const Value &ptr,
       n.unifyAt(*baseNode, -(base.getOffset() + off.first));
       return;
     }
-    // XXX This is now unreachable
-    //    errs() << "Negative GEP: " << "(" << off.first << ", " << off.second
-    //    << ") "
-    //           << gep << "\n";
-    // XXX current work-around
-    // XXX If the offset is negative, convert to an array of stride 1
-    LOG("dsa", errs() << "Warning: collapsing negative gep to array: ("
-                      << off.first << ", " << off.second << ")\n"
-                      << "gep: " << gep << "\n"
-                      << "bace cell: " << base << "\n";);
-    off = std::make_pair(0, 1);
   }
-  if (off.second) {
-    // create a node representing the array
-    seadsa::Node &n = m_graph.mkNode();
-    n.setArraySize(off.second);
-    // result of the gep points into that array at the gep offset
-    // plus the offset of the base
-    m_graph.mkCell(gep, seadsa::Cell(n, off.first + base.getRawOffset()));
-    // finally, unify array with the node of the base
-    n.unify(*baseNode);
-  } else {
-    m_graph.mkCell(gep, seadsa::Cell(base, off.first));
-  }
+  m_graph.mkCell(gep, seadsa::Cell(base, off.first));
 }
 
 void IntraBlockBuilder::visitGetElementPtrInst(GetElementPtrInst &I) {
