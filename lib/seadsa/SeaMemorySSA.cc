@@ -185,15 +185,15 @@ void SeaMemoryAccess::dump() const {
 }
 
 void SeaMemoryPhi::deleteMe(DerivedUser *Self) {
-  delete static_cast<MemoryPhi *>(Self);
+  delete static_cast<SeaMemoryPhi *>(Self);
 }
 
 void SeaMemoryDef::deleteMe(DerivedUser *Self) {
-  delete static_cast<MemoryDef *>(Self);
+  delete static_cast<SeaMemoryDef *>(Self);
 }
 
 void SeaMemoryUse::deleteMe(DerivedUser *Self) {
-  delete static_cast<MemoryUse *>(Self);
+  delete static_cast<SeaMemoryUse *>(Self);
 }
 
 static Instruction *findFirstNonShadowInst(Instruction &I) {
