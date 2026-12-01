@@ -55,9 +55,20 @@ bool NameValues::runOnFunction(Function &F) {
   // -- skip function definition line
   ++line_iter;
 
+  auto skipDbgLines = [&]() {
+    // LLVM 19+ prints non-instruction DbgRecords as "#dbg_*" lines inside a
+    // basic block; skip them so line_iter stays aligned with BB's instructions.
+    while (line_iter != lines.end() &&
+           StringRef(*line_iter).ltrim().starts_with("#dbg_"))
+      ++line_iter;
+  };
+
   for (Function::iterator BI = F.begin(), BE = F.end();
        BI != BE && line_iter != lines.end(); ++BI) {
     BasicBlock &BB = *BI;
+    skipDbgLines();
+    if (line_iter == lines.end())
+      break;
 
     if (!BB.hasName()) {
       std::string bb_line = *line_iter;
@@ -72,6 +83,9 @@ bool NameValues::runOnFunction(Function &F) {
 
     for (BasicBlock::iterator II = BB.begin(), IE = BB.end();
          II != IE && line_iter != lines.end(); ++II) {
+      skipDbgLines();
+      if (line_iter == lines.end())
+        break;
       Instruction &I = *II;
       if (!I.hasName() && !(I.getType()->isVoidTy())) {
         std::string inst_line = *line_iter;
@@ -82,6 +96,7 @@ bool NameValues::runOnFunction(Function &F) {
       }
       ++line_iter;
     }
+    skipDbgLines();
   }
   return change;
 }
