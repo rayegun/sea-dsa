@@ -90,7 +90,9 @@ class DsaInfo {
   GraphSet m_seen_graphs;
 
   typedef typename NodeInfoMap::value_type binding_t;
-  struct get_second : public std::unary_function<binding_t, NodeInfo> {
+  struct get_second {
+    using argument_type = binding_t;
+    using result_type = NodeInfo;
     const NodeInfo &operator()(const binding_t &kv) const { return kv.second; }
   };
 
