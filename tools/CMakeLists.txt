@@ -18,10 +18,13 @@ set(LLVM_LINK_COMPONENTS
   objcarcopts)
 
 
-add_llvm_executable(seadsa DISABLE_LLVM_LINK_LLVM_DYLIB seadsa.cc)
+add_llvm_executable(seadsa seadsa.cc)
 add_executable(libcSpecGen libcSpecGen.cc)
 
 target_link_libraries (seadsa PRIVATE SeaDsaAnalysis)
+if (LLVM_LINK_LLVM_DYLIB)
+  target_link_libraries(seadsa PRIVATE LLVM)
+endif()
 add_custom_target(sea-dsa-tool DEPENDS seadsa)
 
 
@@ -35,7 +38,7 @@ if (SEA_DSA_STATIC_EXE)
   set_target_properties (seadsa PROPERTIES LINK_SEARCH_END_STATIC ON)
 endif()
 
-if (CMAKE_C_COMPILER_ID MATCHES Clang)
+if (CMAKE_C_COMPILER_ID MATCHES Clang AND NOT CMAKE_CROSSCOMPILING)
   # In llvm 10, clang-format is not installed when clang is installed
   # via apt.
   if (CLANG-FORMAT)

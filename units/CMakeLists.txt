@@ -19,7 +19,11 @@ add_executable(units_sea_dsa EXCLUDE_FROM_ALL
     FieldTypeTests.cpp
     ShadowMemNewPmTests.cpp
   )
-llvm_config (units_sea_dsa ${LLVM_LINK_COMPONENTS})
+if (LLVM_LINK_LLVM_DYLIB)
+  llvm_config(units_sea_dsa USE_SHARED ${LLVM_LINK_COMPONENTS})
+else()
+  llvm_config(units_sea_dsa ${LLVM_LINK_COMPONENTS})
+endif()
 
 target_link_libraries(units_sea_dsa PRIVATE ${USED_LIBS_SEA_DSA_UNITS})
 add_custom_target(sea-dsa-units units_sea_dsa DEPENDS units_sea_dsa)
